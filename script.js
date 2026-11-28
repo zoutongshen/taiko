@@ -62,6 +62,36 @@ const RESYNC_THRESHOLD_S = 0.25;
 
 const NOTIFICATION_MS = 2000;
 
+// Share codes: the whole pattern packed into a short string that can be pasted
+// anywhere, or carried in a link as #p=<code>. The version number lets the
+// format change later without breaking codes already shared.
+const SHARE_PREFIX = 'TAIKO';
+const SHARE_VERSION = 1;
+const SHARE_CODE_PATTERN = /TAIKO(\d+)-([A-Za-z0-9_-]+)/;
+const TIME_SIGNATURE_NAMES = Object.keys(TIME_SIGNATURES);
+// Each step packs into three bits: hit, accent, dot.
+const STEP_BITS = 3;
+const STEP_HIT = 1;
+const STEP_ACCENT = 2;
+const STEP_DOT = 4;
+
+function bytesToBase64Url(bytes) {
+    let binary = '';
+    bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(text) {
+    let base64 = text.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4) base64 += '=';
+    return Array.from(atob(base64), char => char.charCodeAt(0));
+}
+
+// One byte that changes if any byte of the code is lost or mistyped.
+function shareChecksum(bytes) {
+    return bytes.reduce((sum, byte) => (sum * 31 + byte) & 0xff, 7);
+}
+
 // Synthesised stand-ins, used only if the samples fail to load.
 const SOUND_PROFILES = {
     nagado: { frequency: 200,  duration: 0.3,  type: 'sine' },
@@ -157,6 +187,10 @@ class TaikoMetronome {
         this.setupEventListeners();
         this.updateUI();
         this.loadDefaultSounds();
+        this.importFromLink();
+        // Pasting a share link into a tab already on the app only changes the
+        // part after '#', which does not reload the page - so listen for it.
+        window.addEventListener('hashchange', () => this.importFromLink());
     }
 
     // How many sequencer steps make up one counted beat.
@@ -331,26 +365,21 @@ class TaikoMetronome {
         });
 
         // Rhythm controls
-        const swingContainer = document.getElementById('swing-amount-container');
         const swingSlider = document.getElementById('swing-slider');
-        const swingValue = document.getElementById('swing-value');
 
         const rhythmRadios = document.querySelectorAll('input[name="rhythm"]');
         rhythmRadios.forEach(radio => {
             radio.addEventListener('change', (e) => {
-                this.rhythmType = e.target.value;
-                swingContainer.style.display = this.rhythmType === 'swing' ? 'flex' : 'none';
+                this.setRhythm(e.target.value, this.swingPercent);
                 this.showNotification(`Rhythm: ${this.rhythmType}`);
             });
         });
 
         swingSlider.min = SWING_RANGE.min;
         swingSlider.max = SWING_RANGE.max;
-        swingSlider.value = this.swingPercent;
-        swingValue.textContent = `${this.swingPercent}%`;
+        this.setRhythm(this.rhythmType, this.swingPercent);
         swingSlider.addEventListener('input', (e) => {
-            this.swingPercent = parseInt(e.target.value, 10);
-            swingValue.textContent = `${this.swingPercent}%`;
+            this.setRhythm(this.rhythmType, parseInt(e.target.value, 10));
         });
 
         // Time signature selector
@@ -427,7 +456,229 @@ class TaikoMetronome {
             e.target.value = '';
         });
 
+        // Sharing
+        document.getElementById('share-pattern-btn').addEventListener('click', () => this.sharePattern());
+        document.getElementById('import-pattern-btn').addEventListener('click', () => {
+            const input = document.getElementById('import-code');
+            if (this.importPattern(input.value)) input.value = '';
+        });
+        document.getElementById('share-output').addEventListener('focus', (e) => e.target.select());
+
         this.renderTrackList();
+    }
+
+    // Rhythm, swing amount, and the controls showing them, kept in step.
+    setRhythm(type, swingPercent) {
+        this.rhythmType = type === 'swing' ? 'swing' : 'regular';
+        this.swingPercent = this.clamp(swingPercent, SWING_RANGE, SWING_RANGE.default);
+
+        document.querySelectorAll('input[name="rhythm"]').forEach(radio => {
+            radio.checked = radio.value === this.rhythmType;
+        });
+        document.getElementById('swing-amount-container').style.display =
+            this.rhythmType === 'swing' ? 'flex' : 'none';
+        document.getElementById('swing-slider').value = this.swingPercent;
+        document.getElementById('swing-value').textContent = `${this.swingPercent}%`;
+    }
+
+    setTempoValue(tempo) {
+        const slider = document.getElementById('tempo-slider');
+        this.tempo = this.clamp(tempo, { min: Number(slider.min), max: Number(slider.max) }, this.tempo);
+        slider.value = this.tempo;
+        document.getElementById('tempo-input').value = this.tempo;
+    }
+
+    // ---- Share codes ----
+
+    // Pack the pattern into bytes:
+    //   version, time signature, measures, tempo, swing (0 = straight), track count,
+    //   then per track: instrument, pitch, volume, and 3 bits per step,
+    //   and a checksum byte at the end.
+    encodePattern() {
+        const bytes = [
+            SHARE_VERSION,
+            TIME_SIGNATURE_NAMES.indexOf(this.timeSignature),
+            this.measureCount,
+            this.tempo,
+            this.rhythmType === 'swing' ? this.swingPercent : 0,
+            this.tracks.length
+        ];
+
+        this.tracks.forEach(track => {
+            bytes.push(
+                INSTRUMENT_IDS.indexOf(track.instrument),
+                track.pitch - PITCH_RANGE.min,
+                Math.round(track.volume / VOLUME_RANGE.step)
+            );
+
+            let packed = 0;
+            let bitCount = 0;
+            for (let i = 0; i < this.totalSteps; i++) {
+                const value = track.steps[i]
+                    ? STEP_HIT | (track.accents[i] ? STEP_ACCENT : 0) | (track.dotted[i] ? STEP_DOT : 0)
+                    : 0;
+                packed |= value << bitCount;
+                bitCount += STEP_BITS;
+                while (bitCount >= 8) {
+                    bytes.push(packed & 0xff);
+                    packed >>= 8;
+                    bitCount -= 8;
+                }
+            }
+            if (bitCount > 0) bytes.push(packed & 0xff);
+        });
+
+        bytes.push(shareChecksum(bytes));
+        return `${SHARE_PREFIX}${SHARE_VERSION}-${bytesToBase64Url(bytes)}`;
+    }
+
+    // Unpack a code into a plain description of a pattern, or throw an Error
+    // whose message can be shown to the user as is. Accepts a bare code or
+    // any text containing one, such as a whole share link.
+    decodePattern(text) {
+        const match = SHARE_CODE_PATTERN.exec(text || '');
+        if (!match) throw new Error('No share code found - it starts with TAIKO1-');
+        if (Number(match[1]) !== SHARE_VERSION) {
+            throw new Error('This code is from a newer version of the app - try reloading the page');
+        }
+
+        let bytes;
+        try {
+            bytes = base64UrlToBytes(match[2]);
+        } catch (err) {
+            throw new Error('That code is damaged - copy it again');
+        }
+
+        const incomplete = new Error('That code looks incomplete - copy the whole thing again');
+        // Six header bytes and the checksum, even with no tracks at all.
+        if (bytes.length < 7) throw incomplete;
+        const checksum = bytes.pop();
+        if (shareChecksum(bytes) !== checksum) throw incomplete;
+
+        let position = 0;
+        const read = () => {
+            if (position >= bytes.length) throw incomplete;
+            return bytes[position++];
+        };
+        const damaged = new Error('That code is damaged - copy it again');
+
+        read(); // version, already checked
+        const timeSignature = TIME_SIGNATURE_NAMES[read()];
+        const measureCount = read();
+        const tempo = read();
+        const swing = read();
+        const trackCount = read();
+        if (!timeSignature || measureCount < 1 || measureCount > MAX_MEASURES || trackCount > MAX_TRACKS) {
+            throw damaged;
+        }
+
+        const totalSteps = TIME_SIGNATURES[timeSignature].stepsPerBar * measureCount;
+        const tracks = [];
+        for (let t = 0; t < trackCount; t++) {
+            const instrument = INSTRUMENT_IDS[read()];
+            if (!instrument) throw damaged;
+            const pitch = read() + PITCH_RANGE.min;
+            const volume = read() * VOLUME_RANGE.step;
+            const steps = [];
+            const accents = [];
+            const dotted = [];
+
+            let packed = 0;
+            let bitCount = 0;
+            for (let i = 0; i < totalSteps; i++) {
+                if (bitCount < STEP_BITS) {
+                    packed |= read() << bitCount;
+                    bitCount += 8;
+                }
+                const value = packed & ((1 << STEP_BITS) - 1);
+                packed >>= STEP_BITS;
+                bitCount -= STEP_BITS;
+
+                const hit = Boolean(value & STEP_HIT);
+                steps.push(hit);
+                accents.push(hit && Boolean(value & STEP_ACCENT));
+                dotted.push(hit && Boolean(value & STEP_DOT));
+            }
+            tracks.push({ instrument, pitch, volume, steps, accents, dotted });
+        }
+        if (position !== bytes.length) throw damaged;
+
+        return { timeSignature, measureCount, tempo, swing, tracks };
+    }
+
+    shareLink(code) {
+        return `${location.origin}${location.pathname}#p=${code}`;
+    }
+
+    async sharePattern() {
+        const link = this.shareLink(this.encodePattern());
+
+        // Always show it too, in case the clipboard is not allowed.
+        const output = document.getElementById('share-output');
+        output.value = link;
+        output.parentElement.style.display = 'flex';
+
+        let copied = false;
+        try {
+            await navigator.clipboard.writeText(link);
+            copied = true;
+        } catch (err) {
+            output.focus();
+            output.select();
+        }
+        this.showNotification(copied
+            ? 'Share link copied - paste it anywhere'
+            : 'Copy the share link below', !copied);
+    }
+
+    // Load a pasted code or link. Returns whether it loaded.
+    importPattern(text, { askFirst = true } = {}) {
+        let pattern;
+        try {
+            pattern = this.decodePattern(text);
+        } catch (err) {
+            this.showNotification(err.message, true);
+            return false;
+        }
+
+        const hasNotes = this.tracks.some(track => track.steps.some(Boolean));
+        if (askFirst && hasNotes && !confirm('Replace the current pattern with the shared one?')) {
+            return false;
+        }
+
+        this.applyTimeSignature(pattern.timeSignature);
+        document.getElementById('time-sig').value = this.timeSignature;
+        this.measureCount = pattern.measureCount;
+        this.setTempoValue(pattern.tempo);
+        this.setRhythm(pattern.swing ? 'swing' : 'regular', pattern.swing || this.swingPercent);
+
+        this.tracks = pattern.tracks.map(saved => this.createTrack(saved.instrument, {
+            pitch: this.clamp(saved.pitch, PITCH_RANGE, 0),
+            volume: this.clamp(saved.volume, VOLUME_RANGE, VOLUME_RANGE.default),
+            steps: saved.steps,
+            accents: saved.accents,
+            dotted: saved.dotted
+        }));
+
+        if (this.currentStep >= this.totalSteps) this.currentStep = 0;
+        this.afterTracksChanged();
+        this.showNotification('Shared pattern loaded!');
+        return true;
+    }
+
+    // A share link opens straight into its pattern. The code is then taken
+    // off the address so a reload does not throw away later edits.
+    importFromLink() {
+        const match = /[#&]p=([^&]+)/.exec(location.hash);
+        if (!match) return;
+        let code = match[1];
+        try {
+            code = decodeURIComponent(code);
+        } catch (err) {
+            // Not percent-encoded after all; use it as it is.
+        }
+        this.importPattern(code, { askFirst: false });
+        history.replaceState(null, '', location.pathname + location.search);
     }
 
     // The track list above the grid: each track's name, pitch, volume and a

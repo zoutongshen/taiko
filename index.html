@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#cc0000">
     <title>Taiko Metronome</title>
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
     <div class="container">
@@ -102,7 +102,7 @@
 
             <!-- Save/Load Section -->
             <section class="presets-section">
-                <h2>Save & Load Patterns</h2>
+                <h2>Save, Load & Share</h2>
                 <div class="preset-controls">
                     <div class="save-pattern">
                         <input type="text" id="pattern-name" placeholder="Pattern name..." />
@@ -115,6 +115,14 @@
                         <button id="load-pattern-btn" class="preset-btn">Load</button>
                         <button id="delete-pattern-btn" class="preset-btn delete-btn">Delete</button>
                     </div>
+                    <div class="share-pattern">
+                        <button id="share-pattern-btn" class="preset-btn">Copy Share Link</button>
+                        <input type="text" id="import-code" placeholder="Paste a share link or code..." autocomplete="off" autocapitalize="off" spellcheck="false" />
+                        <button id="import-pattern-btn" class="preset-btn">Load Shared</button>
+                    </div>
+                    <div class="share-output-row" style="display: none;">
+                        <input type="text" id="share-output" readonly aria-label="Share link" />
+                    </div>
                 </div>
             </section>
 
@@ -126,6 +134,6 @@
         </footer>
     </div>
 
-    <script src="script.js?v=11"></script>
+    <script src="script.js?v=13"></script>
 </body>
 </html>

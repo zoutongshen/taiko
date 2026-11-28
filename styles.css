@@ -396,14 +396,14 @@ h2 {
     gap: 15px;
 }
 
-.save-pattern, .load-pattern {
+.save-pattern, .load-pattern, .share-pattern, .share-output-row {
     display: flex;
     gap: 10px;
     align-items: center;
     flex-wrap: wrap;
 }
 
-#pattern-name {
+#pattern-name, #import-code, #share-output {
     flex: 1;
     min-width: 200px;
     padding: 10px;
@@ -414,7 +414,7 @@ h2 {
     font-size: 1em;
 }
 
-#pattern-name:focus {
+#pattern-name:focus, #import-code:focus, #share-output:focus {
     outline: none;
     border-color: #cc0000;
 }
@@ -810,11 +810,11 @@ footer {
         gap: 15px;
     }
 
-    .save-pattern, .load-pattern {
+    .save-pattern, .load-pattern, .share-pattern {
         flex-direction: column;
     }
 
-    #pattern-name, .pattern-select {
+    #pattern-name, .pattern-select, #import-code, #share-output {
         width: 100%;
     }
 
@@ -1082,4 +1082,17 @@ footer .last-updated {
     margin: -6px 0 15px;
     font-size: 0.85em;
     color: #888;
+}
+
+/* Sharing */
+.share-pattern {
+    padding-top: 15px;
+    border-top: 1px solid #eee;
+}
+
+#share-output {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 0.85em;
+    color: #666;
+    background: #fafafa;
 }
