@@ -19,6 +19,8 @@ body {
     border-radius: 20px;
     box-shadow: 0 20px 60px rgba(45, 122, 158, 0.2);
     overflow: hidden;
+    /* clip, unlike hidden, still lets the playback bar stick to the top. */
+    overflow: clip;
     border: 3px solid #cc0000;
 }
 
@@ -1095,4 +1097,112 @@ footer .last-updated {
     font-size: 0.85em;
     color: #666;
     background: #fafafa;
+}
+
+/* Playback bar: right under the title, and stays on screen while scrolling. */
+.playback-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    margin: 0;
+    padding: 12px 20px;
+    border-radius: 0;
+    background: #f8f9fa;
+    border: 0;
+    border-bottom: 1px solid #e0e0e0;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.playback-bar .playback-controls {
+    margin-bottom: 0;
+}
+
+.playback-bar .control-btn {
+    padding: 10px 30px;
+    font-size: 1.1em;
+}
+
+.playback-bar .status-display {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.playback-bar #status-text {
+    font-size: 1em;
+}
+
+.playback-bar #beat-indicator {
+    font-size: 1.1em;
+    min-height: 0;
+}
+
+@media (max-width: 768px) {
+    .playback-bar {
+        padding: 8px 12px;
+        gap: 6px;
+    }
+
+    .playback-bar .playback-controls {
+        width: 100%;
+    }
+
+    .playback-bar .control-btn {
+        padding: 10px 16px;
+    }
+
+    .playback-bar .status-display {
+        font-size: 0.85em;
+    }
+}
+
+/* Mute button and muted tracks */
+.track-mute-btn {
+    padding: 6px 12px;
+    background: #fff;
+    border: 1px solid #ccc;
+    color: #666;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85em;
+    font-weight: 600;
+    min-width: 70px;
+}
+
+.track-mute-btn:hover {
+    border-color: #cc0000;
+    color: #cc0000;
+}
+
+.track-mute-btn.active {
+    background: #666;
+    border-color: #666;
+    color: #fff;
+}
+
+.track-row.muted .instrument-label {
+    color: #aaa;
+    text-decoration: line-through;
+}
+
+.pattern-row.muted {
+    opacity: 0.35;
+}
+
+.measure-move-btn {
+    min-width: 32px;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    /* Sits on the second line, after pitch and volume. */
+    .track-mute-btn {
+        order: 3;
+        padding: 10px 12px;
+    }
 }

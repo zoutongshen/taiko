@@ -211,12 +211,13 @@ class TaikoMetronome {
     }
 
     // A new, empty track the length of the current pattern.
-    createTrack(instrument, { pitch = 0, volume = VOLUME_RANGE.default, steps, dotted, accents } = {}) {
+    createTrack(instrument, { pitch = 0, volume = VOLUME_RANGE.default, steps, dotted, accents, muted = false } = {}) {
         return {
             id: this.nextTrackId++,
             instrument,
             pitch,
             volume,
+            muted: Boolean(muted),
             steps: this.fitSteps(steps),
             dotted: this.fitSteps(dotted),
             accents: this.fitSteps(accents)
@@ -706,6 +707,22 @@ class TaikoMetronome {
             this.showVolume(track, volume.valueEl);
             row.appendChild(volume.group);
 
+            const mute = document.createElement('button');
+            mute.className = 'track-mute-btn';
+            row.appendChild(mute);
+            const showMute = () => {
+                mute.textContent = track.muted ? 'Muted' : 'Mute';
+                mute.classList.toggle('active', track.muted);
+                mute.setAttribute('aria-pressed', String(track.muted));
+                mute.title = `${track.muted ? 'Unmute' : 'Mute'} ${this.trackLabel(track)}`;
+                row.classList.toggle('muted', track.muted);
+            };
+            showMute();
+            mute.addEventListener('click', () => {
+                this.toggleMute(track);
+                showMute();
+            });
+
             const remove = document.createElement('button');
             remove.className = 'track-remove-btn';
             remove.textContent = '✕';
@@ -723,6 +740,13 @@ class TaikoMetronome {
         addTrackSelect.options[0].textContent = full
             ? `${MAX_TRACKS} instruments max`
             : '+ Add instrument';
+    }
+
+    // Muting only silences playback; the notes stay and tapping still previews.
+    toggleMute(track) {
+        track.muted = !track.muted;
+        document.querySelectorAll(`.pattern-row[data-track="${track.id}"]`)
+            .forEach(row => row.classList.toggle('muted', track.muted));
     }
 
     addTrack(instrument) {
@@ -804,8 +828,8 @@ class TaikoMetronome {
         }
         
         this.savedPatterns[name] = {
-            tracks: this.tracks.map(({ instrument, pitch, volume, steps, dotted, accents }) =>
-                ({ instrument, pitch, volume, steps: [...steps], dotted: [...dotted], accents: [...accents] })),
+            tracks: this.tracks.map(({ instrument, pitch, volume, muted, steps, dotted, accents }) =>
+                ({ instrument, pitch, volume, muted, steps: [...steps], dotted: [...dotted], accents: [...accents] })),
             timeSignature: this.timeSignature,
             stepsPerBar: this.stepsPerBar,
             measureCount: this.measureCount
@@ -853,7 +877,8 @@ class TaikoMetronome {
                         steps: saved.steps,
                         dotted: saved.dotted,
                         // Saves from before accents existed simply have none.
-                        accents: saved.accents
+                        accents: saved.accents,
+                        muted: saved.muted
                     }))
                 // Saves from before tracks were keyed by instrument.
                 : this.tracksFromInstrumentMaps(savedData.patterns, savedData.dotted);
@@ -1015,7 +1040,7 @@ class TaikoMetronome {
         const dottedOffset = this.dottedDelay(previousStep) / 1000;
 
         this.tracks.forEach(track => {
-            if (!track.steps[step]) return;
+            if (track.muted || !track.steps[step]) return;
             const isPushed = dottedOffset > 0 && track.dotted[previousStep];
             this.playSound(track, isPushed ? when + dottedOffset : when, track.accents[step]);
         });
@@ -1297,6 +1322,8 @@ class TaikoMetronome {
             this.tracks.forEach(track => {
                 const row = document.createElement('div');
                 row.className = 'pattern-row';
+                row.dataset.track = track.id;
+                if (track.muted) row.classList.add('muted');
 
                 const label = document.createElement('div');
                 label.className = 'pattern-label';
@@ -1341,6 +1368,24 @@ class TaikoMetronome {
 
         const actions = document.createElement('span');
         actions.className = 'measure-actions';
+
+        const moveUp = document.createElement('button');
+        moveUp.className = 'measure-btn measure-move-btn';
+        moveUp.textContent = '↑';
+        moveUp.title = `Move measure ${measure + 1} up`;
+        moveUp.setAttribute('aria-label', moveUp.title);
+        moveUp.disabled = measure === 0;
+        moveUp.addEventListener('click', () => this.moveMeasure(measure, -1));
+        actions.appendChild(moveUp);
+
+        const moveDown = document.createElement('button');
+        moveDown.className = 'measure-btn measure-move-btn';
+        moveDown.textContent = '↓';
+        moveDown.title = `Move measure ${measure + 1} down`;
+        moveDown.setAttribute('aria-label', moveDown.title);
+        moveDown.disabled = measure >= this.measureCount - 1;
+        moveDown.addEventListener('click', () => this.moveMeasure(measure, 1));
+        actions.appendChild(moveDown);
 
         const duplicate = document.createElement('button');
         duplicate.className = 'measure-btn';
@@ -1392,6 +1437,26 @@ class TaikoMetronome {
         this.measureCount++;
         this.afterMeasuresChanged();
         return true;
+    }
+
+    // Swap a measure with its neighbour above (-1) or below (+1).
+    moveMeasure(measure, direction) {
+        const other = measure + direction;
+        if (other < 0 || other >= this.measureCount) return;
+
+        const length = this.stepsPerBar;
+        const a = measure * length;
+        const b = other * length;
+        this.tracks.forEach(track => {
+            [track.steps, track.dotted, track.accents].forEach(row => {
+                const moving = row.slice(a, a + length);
+                row.splice(a, length, ...row.slice(b, b + length));
+                row.splice(b, length, ...moving);
+            });
+        });
+
+        this.afterMeasuresChanged();
+        this.showNotification(`Measure ${measure + 1} moved ${direction < 0 ? 'up' : 'down'}`);
     }
 
     deleteMeasure(measure) {

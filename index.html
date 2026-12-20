@@ -7,13 +7,24 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#cc0000">
     <title>Taiko Metronome</title>
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
     <div class="container">
         <header>
             <h1>Taiko Metronome</h1>
         </header>
+        <!-- Playback Controls -->
+        <section class="playback-section playback-bar">
+            <div class="playback-controls">
+                <button id="play-btn" class="control-btn play-btn">▶ Play</button>
+                <button id="stop-btn" class="control-btn stop-btn">Stop</button>
+            </div>
+            <div class="status-display">
+                <span id="status-text">Ready</span>
+                <span id="beat-indicator"></span>
+            </div>
+        </section>
 
         <main>
             <!-- Tempo Control Section -->
@@ -88,17 +99,6 @@
                 </div>
             </section>
 
-            <!-- Playback Controls -->
-            <section class="playback-section">
-                <div class="playback-controls">
-                    <button id="play-btn" class="control-btn play-btn">▶ Play</button>
-                    <button id="stop-btn" class="control-btn stop-btn">Stop</button>
-                </div>
-                <div class="status-display">
-                    <span id="status-text">Ready</span>
-                    <span id="beat-indicator"></span>
-                </div>
-            </section>
 
             <!-- Save/Load Section -->
             <section class="presets-section">
@@ -130,10 +130,10 @@
 
         <footer>
             <p>Made with love by Zoutong from 🇳🇱</p>
-            <p class="last-updated">Latest update: 28 November 2026</p>
+            <p class="last-updated">Latest update: 20 December 2026</p>
         </footer>
     </div>
 
-    <script src="script.js?v=13"></script>
+    <script src="script.js?v=14"></script>
 </body>
 </html>
